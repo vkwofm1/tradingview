@@ -88,12 +88,15 @@ def windows_environment() -> dict[str, str]:
         env = {**os.environ, 'WSL_INTEROP': str(socket)}
         try:
             probe = subprocess.run(
-                [winpath(executable), '--version'], executable=str(executable),
-                env=env, capture_output=True, timeout=5,
+                [winpath(executable), '-X', '-w', '-qAt', '-h', '127.0.0.1',
+                 '-p', '55432', '-U', 'archive_reader', '-d', DATABASE,
+                 '-v', 'ON_ERROR_STOP=1', '-f', '-'], executable=str(executable),
+                input=b'SELECT 1;\n', env={**env, 'PGCONNECT_TIMEOUT': '3'},
+                capture_output=True, timeout=5,
             )
         except (OSError, subprocess.TimeoutExpired):
             continue
-        if probe.returncode == 0:
+        if probe.returncode == 0 and probe.stdout.strip() == b'1':
             return env
     raise RuntimeError('no working WSL interop socket; archive operation not started')
 

@@ -104,7 +104,7 @@ def test_windows_tools_receive_native_argv0(monkeypatch):
     assert options['env']['WSL_INTEROP'] == '/working'
 
 
-@pytest.mark.parametrize('failure', ['exit', 'timeout', 'oserror'])
+@pytest.mark.parametrize('failure', ['exit', 'timeout', 'oserror', 'bad_output'])
 def test_interop_discovers_working_socket_without_replaying_sql(monkeypatch, failure):
     archive.windows_environment.cache_clear()
     monkeypatch.setenv('WSL_INTEROP', '/stale')
@@ -112,15 +112,19 @@ def test_interop_discovers_working_socket_without_replaying_sql(monkeypatch, fai
     monkeypatch.setattr(Path, 'is_socket', lambda _: True)
     calls = []
     def probe(args, **kwargs):
-        assert args[1:] == ['--version']
+        assert args[1:] == ['-X', '-w', '-qAt', '-h', '127.0.0.1', '-p', '55432',
+                            '-U', 'archive_reader', '-d', archive.DATABASE,
+                            '-v', 'ON_ERROR_STOP=1', '-f', '-']
+        assert kwargs['input'] == b'SELECT 1;\n'
+        assert kwargs['env']['PGCONNECT_TIMEOUT'] == '3'
         calls.append(kwargs['env']['WSL_INTEROP'])
         if calls[-1] == '/stale':
             if failure == 'timeout':
                 raise subprocess.TimeoutExpired(args, 5)
             if failure == 'oserror':
                 raise OSError('unavailable')
-            return subprocess.CompletedProcess(args, 1)
-        return subprocess.CompletedProcess(args, 0)
+            return subprocess.CompletedProcess(args, 0 if failure == 'bad_output' else 1, stdout=b'')
+        return subprocess.CompletedProcess(args, 0, stdout=b'1\r\n')
     monkeypatch.setattr(archive.subprocess, 'run', probe)
     try:
         assert archive.windows_environment()['WSL_INTEROP'] == '/working'
