@@ -25,6 +25,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from app import db
+from app.collectors.candle_gaps import gap_ranges, halt_notices
 
 KST = timezone(timedelta(hours=9))
 
@@ -147,6 +148,7 @@ def _fetch_1m_paginated(
     ex: Any, symbol: str, since_ms: int | None, *,
     limit: int, max_pages: int = 8, request_spacing_seconds: float = 0.0,
     until_ms: int | None = None, windowed_since: bool = False,
+    observation: dict | None = None,
 ) -> list[list]:
     out: list[list] = []
     seen: set[int] = set()
@@ -165,10 +167,29 @@ def _fetch_1m_paginated(
                 retryable = "429" in str(exc) or "too_many_requests" in str(exc).lower()
                 if not retryable or attempt >= 3:
                     print(f"[fetch_1m_paginated] {symbol}: {exc}", flush=True)
+                    if observation is not None:
+                        observation["error"] = type(exc).__name__
+                    out.sort(key=lambda c: c[0])
                     return out
                 time.sleep(max(request_spacing_seconds, 0.5 * (2 ** attempt)))
         if request_spacing_seconds > 0:
             time.sleep(request_spacing_seconds)
+        if observation is not None and cursor is not None and until_ms is not None:
+            if not isinstance(page, list) or any(
+                not isinstance(row, (list, tuple)) or len(row) < 6
+                or type(row[0]) is not int or row[0] < cursor
+                or (windowed_since and row[0] >= cursor + limit * 60_000)
+                for row in page
+            ) or any(a[0] >= b[0] for a, b in zip(page, page[1:])):
+                observation["error"] = "InvalidPage"
+                break
+            if windowed_since:
+                covered = cursor + limit * 60_000
+            elif len(page) < limit:
+                covered = until_ms
+            else:
+                covered = max(c[0] for c in page) + 60_000
+            observation["read_until"] = max(observation["read_until"], min(until_ms, covered))
         if not page:
             if windowed_since and cursor is not None and until_ms is not None:
                 next_cursor = cursor + limit * 60_000
@@ -209,6 +230,7 @@ async def collect_krw_1m(
     """
     exchanges = exchanges or ["bithumb", "upbit"]
     total_rows = 0
+    notices = halt_notices()
     for ex_name in exchanges:
         if ex_name not in _CCXT_1M_LIMITS:
             continue
@@ -235,7 +257,9 @@ async def collect_krw_1m(
                 since_ms = now_ms - lookback_minutes * 60_000
             else:
                 since_ms = max(last_ms + 60_000, now_ms - lookback_minutes * 60_000)
+            since_ms = since_ms // 60_000 * 60_000
             max_pages = max(1, (now_ms - since_ms) // 60_000 // limit + 1)
+            observation = {"read_until": since_ms}
             candles = _fetch_1m_paginated(
                 ex,
                 sym,
@@ -243,6 +267,7 @@ async def collect_krw_1m(
                 limit=limit,
                 max_pages=max_pages,
                 request_spacing_seconds=_CCXT_REQUEST_SPACING_SECONDS[ex_name],
+                observation=observation,
                 until_ms=now_ms,
                 windowed_since=ex_name == "upbit",
             )
@@ -252,11 +277,16 @@ async def collect_krw_1m(
                 if candles
                 else None
             )
+            gaps = list(gap_ranges(ex_name, sym, since_ms, now_ms, candles,
+                                   observation["read_until"], notices))
+            if gaps or observation.get("error"):
+                print(json.dumps(dict(job_id=job_id, collector=collector, symbol=sym,
+                                      error=observation.get("error"), gaps=gaps)), flush=True)
             db.mark_collection_symbol_attempt(
                 collector,
                 sym,
                 latest_candle_at=latest_candle,
-                succeeded=bool(candles),
+                succeeded=("error" not in observation and observation["read_until"] >= now_ms // 60_000 * 60_000),
             )
     return total_rows
 

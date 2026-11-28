@@ -523,3 +523,17 @@ tradingview-crawl/
 ## 라이선스
 
 이 프로젝트의 라이선스 정보는 LICENSE 파일을 참조하세요.
+
+### 업비트·빗썸 1분봉 순환 수집 로그
+
+누락 구간은 UTC epoch 밀리초의 반개구간 `[start_ms, end_ms)`으로 기록한다.
+`source_empty_cause_unknown`은 조회 응답에 해당 분의 봉이 없었다는 뜻이다.
+`unverified`는 조회 범위를 확인하지 못한 구간이며 API 예외가 발생하면 같은 로그의
+`error`에 예외 종류가 기록된다. 조회 중 오류가 나면 먼저 받은 봉은 보존한다.
+
+운영자가 공식 공지로 **실제 거래 중단**과 적용 시장·시간을 확인한 경우에만
+`KRW_CONFIRMED_TRADING_HALTS`에 JSON 배열을 지정한다. 각 항목에
+`exchange`(upbit 또는 bithumb), `symbol`(BTC/KRW 등, 전체 시장만 *),
+시간대가 있는 ISO 8601 `start`·`end`, 공식 공지 URL `source`를 넣는다.
+구간 전체가 중단 시간에 포함되는 닫힌 분만 `confirmed_trading_halt`로 기록한다.
+API·입출금 점검이나 예정 공지만으로 등록하지 않는다. 기본값은 빈 배열이다.
