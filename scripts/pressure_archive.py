@@ -530,7 +530,7 @@ def main() -> int:
                 recovery_pending = False
             save_state({**previous, "state": "failed" if uncertain else "retry_wait",
                         "requires_attention": uncertain, "reclaim_required": recovery_pending,
-                        "reason": str(exc)})
+                        "disk": disk_state(), "reason": str(exc)})
             return 1
 
 

@@ -416,10 +416,12 @@ def test_transient_failure_before_deletion_can_retry_next_tick(pipeline, monkeyp
     def unavailable(_):
         raise RuntimeError("D disconnected before deletion")
     monkeypatch.setattr(pressure, "initialize_sink", unavailable)
+    (tmp_path / "pressure-status.json").write_text(json.dumps({"disk": {"free": -1}}))
     monkeypatch.setattr(sys, "argv", ["pressure_archive.py", "--run"])
     assert pressure.main() == 1
     state = json.loads((tmp_path / "pressure-status.json").read_text())
     assert state["state"] == "retry_wait" and not state["requires_attention"]
+    assert state["disk"] == pressure.disk_state()
 
 
 def test_manifest_file_and_committed_readback(monkeypatch, tmp_path):

@@ -251,6 +251,25 @@ ORDER BY mean_exec_time DESC
 LIMIT 10;
 ```
 
+### Temporary File Limit (PostgreSQL)
+
+The database volume shares one WSL disk with both k3d nodes, so an unbounded sort can evict pods.
+The limit is stored in the database (not in Git) and applies per process to sessions opened after the change;
+a query with two parallel workers can use up to three times the limit.
+
+```sql
+ALTER DATABASE tradingview SET temp_file_limit = '4GB';
+ALTER DATABASE tradingview SET log_temp_files = '256MB';
+-- Rollback
+ALTER DATABASE tradingview RESET temp_file_limit;
+ALTER DATABASE tradingview RESET log_temp_files;
+```
+
+Large maintenance such as an index rebuild can raise it for one session: `SET temp_file_limit = '16GB'`.
+
+`wsl-disk-headroom-alert.timer` (user unit) alerts to Slack below 40GiB and 28GiB free; pods are evicted near 20GiB.
+Rollback: `systemctl --user disable --now wsl-disk-headroom-alert.timer`.
+
 ### Cache Performance (PostgreSQL)
 
 Monitor cache hit ratio:

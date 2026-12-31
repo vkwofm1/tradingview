@@ -1,0 +1,10 @@
+[Unit]
+Description=Check shared WSL disk headroom every 30 seconds
+
+[Timer]
+OnStartupSec=60s
+OnUnitInactiveSec=30s
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

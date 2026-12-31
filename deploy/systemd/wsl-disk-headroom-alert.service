@@ -1,0 +1,13 @@
+[Unit]
+Description=Alert when shared WSL disk headroom nears the pod eviction threshold (read-only)
+
+[Service]
+Type=oneshot
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/usr/bin/python3 /home/vkwofm/tradingview-pg/scripts/disk_headroom_alert.py
+RuntimeDirectory=wsl-disk-headroom
+RuntimeDirectoryPreserve=yes
+TimeoutStartSec=45
+UMask=0077
+NoNewPrivileges=true
