@@ -270,6 +270,15 @@ Large maintenance such as an index rebuild can raise it for one session: `SET te
 `wsl-disk-headroom-alert.timer` (user unit) alerts to Slack below 40GiB and 28GiB free; pods are evicted near 20GiB.
 Rollback: `systemctl --user disable --now wsl-disk-headroom-alert.timer`.
 
+`docker-image-cleanup.timer` (user unit, daily 05:10 KST) removes only `ops-source-*`/`ops-check-*` images whose
+every recorded build attempt failed, whose source commit still exists in the release repository, and that were last
+tagged at least 72 hours ago. It never forces a removal.
+Images used by any container (even stopped) or by the cluster, including retained rollback revisions, are kept.
+So are images with any other tag, a registry digest, or no tag. A running image build defers the rest to the next day.
+List candidates without removing anything: `python3 scripts/docker_image_cleanup.py`.
+Results: `journalctl --user -u docker-image-cleanup.service`.
+Rollback: `systemctl --user disable --now docker-image-cleanup.timer` (removed images are not restored).
+
 ### Cache Performance (PostgreSQL)
 
 Monitor cache hit ratio:

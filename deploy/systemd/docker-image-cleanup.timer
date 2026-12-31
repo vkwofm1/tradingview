@@ -1,0 +1,11 @@
+[Unit]
+Description=Clean up failed release check images daily, away from the 03:30 backup
+
+[Timer]
+OnCalendar=*-*-* 05:10:00 Asia/Seoul
+# A missed run waits for the next day so it cannot start during the backup or a cluster boot.
+Persistent=false
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target

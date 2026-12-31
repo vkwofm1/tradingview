@@ -1,0 +1,12 @@
+[Unit]
+Description=Remove Docker images left by failed release checks (never forced; images only)
+
+[Service]
+Type=oneshot
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/usr/bin/python3 /home/vkwofm/tradingview-pg/scripts/docker_image_cleanup.py --apply
+TimeoutStartSec=15min
+Nice=15
+UMask=0077
+NoNewPrivileges=true
